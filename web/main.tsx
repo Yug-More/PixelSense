@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type PointerEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { adjustPixels, analyzePixels, controls, limits, neutral, recommendAdjustment, scaleRecipe, setAdjustment, type Recipe } from './adjustments';
+import { adjustPixels, analyzePixels, controls, explainEnhancement, limits, neutral, recommendAdjustment, scaleRecipe, setAdjustment, type EnhancementMode, type Recipe } from './adjustments';
 import { exportName, exportPhoto, openPhoto, renderPreview, type Photo } from './photo';
 import { interpretInstruction, presets } from './smart-tools';
 import { newHistory, recordEdit, stepHistory } from './history';
@@ -9,7 +9,11 @@ import sampleUrl from './assets/alpine-lake.jpg';
 import { decodeRecipe, encodeRecipe, maxPresetName, maxPresets, maxRecipeBytes, presetStorageKey, readPresets, type SavedPreset } from './recipes';
 import './style.css';
 
-const labels = { exposure: 'Exposure', contrast: 'Contrast', saturation: 'Saturation', warmth: 'Warmth' };
+const labels = { exposure: 'Exposure', contrast: 'Contrast', highlights: 'Highlights', shadows: 'Shadows', saturation: 'Saturation', vibrance: 'Vibrance', warmth: 'Temperature', tint: 'Tint' };
+
+function castMagnitude(stats: ReturnType<typeof analyzePixels>) {
+  return stats ? Math.round(Math.hypot(stats.warmCast, stats.tintCast) / 255 / Math.SQRT2 * 100) : null;
+}
 
 function saveDownload(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
@@ -31,6 +35,7 @@ function App() {
   const panStart = useRef<{ x: number; y: number } | null>(null);
   const [showClipping, setShowClipping] = useState(false);
   const [strength, setStrength] = useState(100);
+  const [mode, setMode] = useState<EnhancementMode>('Smart Auto');
   const [exportFormat, setExportFormat] = useState<'png' | 'jpeg'>('png');
   const [jpegQuality, setJpegQuality] = useState(92);
   const [enhanceOnOpen, setEnhanceOnOpen] = useState(true);
@@ -53,6 +58,14 @@ function App() {
   const disabled = !photo || Boolean(busy);
   const visibleRecipe = view === 'before' ? neutral : recipe;
   const tones = useMemo(() => photo ? measureTones(adjustPixels(photo.sample.data, visibleRecipe)) : null, [photo, visibleRecipe]);
+  const analysis = useMemo(() => {
+    if (!photo) return { before: null, after: null };
+    const before = analyzePixels(photo.sample.data, photo.sample.width);
+    const after = analyzePixels(adjustPixels(photo.sample.data, visibleRecipe), photo.sample.width);
+    return { before, after };
+  }, [photo, visibleRecipe]);
+  const beforeCast = castMagnitude(analysis.before);
+  const afterCast = castMagnitude(analysis.after);
 
   useLayoutEffect(() => {
     if (photo && preview.current) {
@@ -96,9 +109,9 @@ function App() {
   function replacePhoto(next: Photo) {
     setPhoto(next);
     const start = newHistory(neutral);
-    const automatic = enhanceOnOpen ? scaleRecipe(recommendAdjustment(next.sample.data), strength / 100) : neutral;
+    const automatic = enhanceOnOpen ? scaleRecipe(recommendAdjustment(next.sample.data, 'Smart Auto', next.sample.width), strength / 100) : neutral;
     setHistory(recordEdit(start, automatic));
-    if (enhanceOnOpen) setStatus(enhancementMessage(next.sample.data, automatic));
+    if (enhanceOnOpen) setStatus(enhancementMessage(next.sample.data, automatic, 'Smart Auto', next.sample.width));
     setView('after');
     setSplit(50);
     setZoom(100);
@@ -163,37 +176,50 @@ function App() {
     setStatus(direction === 'undo' ? 'Edit undone.' : 'Edit restored.');
   }
 
-  function enhancementMessage(source: Uint8ClampedArray, next: Recipe) {
+  function enhancementMessage(source: Uint8ClampedArray, next: Recipe, selectedMode: EnhancementMode = mode, imageWidth = 0) {
     const changes = [
       next.exposure > 0 ? 'lifted exposure' : next.exposure < 0 ? 'reduced exposure' : '',
       next.warmth > 0 ? 'warmed cool tones' : next.warmth < 0 ? 'cooled warm tones' : '',
+      next.shadows > 0 ? 'opened shadows' : '',
+      next.highlights < 0 ? 'recovered highlights' : '',
+      next.vibrance > 0 ? 'lifted muted colors' : '',
       next.contrast ? 'increased contrast' : '',
       next.saturation ? 'balanced color' : '',
     ].filter(Boolean);
-    if (!changes.length) return 'Auto Enhance found no clear correction. You can still adjust the sliders.';
+    if (!changes.length) return `${selectedMode} found no clear correction. The measured tones are already balanced; you can still adjust the sliders.`;
     const corrected = adjustPixels(source, next);
     if (corrected.every((value, index) => value === source[index])) {
       return 'Auto Enhance found no visible difference. Try the manual controls for this photo.';
     }
 
-    const before = Math.round((analyzePixels(source)?.brightness ?? 0) * 100);
-    const after = Math.round((analyzePixels(corrected)?.brightness ?? 0) * 100);
+    const before = Math.round((analyzePixels(source, imageWidth)?.brightness ?? 0) * 100);
+    const after = Math.round((analyzePixels(corrected, imageWidth)?.brightness ?? 0) * 100);
     const brightness = before === after ? '' : ` Sample brightness: ${before}% → ${after}%.`;
-    return `Auto Enhance: ${changes.join(', ')}.${brightness} Choose Before to compare.`;
+    const measured = explainEnhancement(analyzePixels(source, imageWidth), analyzePixels(corrected, imageWidth), next, selectedMode);
+    return `${selectedMode}: ${changes.join(', ')}.${brightness} ${measured}`;
   }
 
   function enhance() {
     if (!photo) return;
-    const next = scaleRecipe(recommendAdjustment(photo.sample.data), strength / 100);
-    apply(next, enhancementMessage(photo.sample.data, next));
+    const next = scaleRecipe(recommendAdjustment(photo.sample.data, mode, photo.sample.width), strength / 100);
+    apply(next, enhancementMessage(photo.sample.data, next, mode, photo.sample.width));
     setView('after');
   }
 
   function applyInstruction(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (/^(undo|undo the last edit)[.! ]*$/i.test(instruction.trim())) {
+      if (history.past.length) moveHistory('undo');
+      else setError('There is no edit to undo yet.');
+      setInstruction('');
+      return;
+    }
     const next = interpretInstruction(instruction, recipe);
     if (next) {
-      apply(next, 'Instruction applied.');
+      const changes = controls.filter(control => next[control] !== recipe[control])
+        .map(control => `${labels[control]} ${next[control] > recipe[control] ? '+' : ''}${next[control].toFixed(2)}`);
+      apply(next, changes.length ? `Understood: ${changes.join(' · ')}.` : 'The request is already matched by these settings.');
+      setInstruction('');
     } else {
       setStatus('');
       setError('Try a color or tone instruction such as “Make this photo brighter and warmer.”');
@@ -415,6 +441,26 @@ function App() {
               <span>Highlights {tones ? `${tones.highlights.toFixed(1)}%` : '—'}</span>
             </div>
           </div>
+          <div className="panel-section analysis-panel">
+            <div className="section-heading"><h2>Image analysis</h2><span className="eyebrow">Measured</span></div>
+            <div className="metric-grid">
+              {([
+                ['Brightness', analysis.before?.brightness, analysis.after?.brightness],
+                ['Contrast', analysis.before?.contrast, analysis.after?.contrast],
+                ['Dynamic range', analysis.before?.dynamicRange, analysis.after?.dynamicRange],
+                ['Saturation', analysis.before?.saturation, analysis.after?.saturation],
+                ['Color cast', beforeCast === null ? undefined : beforeCast / 100,
+                  afterCast === null ? undefined : afterCast / 100],
+                ['Shadows clipped', analysis.before?.shadowClipping, analysis.after?.shadowClipping],
+                ['Highlights clipped', analysis.before?.highlightClipping, analysis.after?.highlightClipping],
+                ['Edge detail', analysis.before?.sharpness, analysis.after?.sharpness],
+              ] as const).map(([name, before, after]) => <div key={name} className="metric">
+                <span>{name}</span><strong>{before === undefined || after === undefined ? '—' : `${Math.round(before * 100)}%`}</strong>
+                <small>{before === undefined || after === undefined ? 'No photo' : `${Math.round(before * 100)}% → ${Math.round(after * 100)}%`}</small>
+              </div>)}
+            </div>
+            <p className="analysis-note">Measurements use a downsampled copy. Color cast and edge detail are heuristics; edge detail is not a focus score.</p>
+          </div>
           <div className="panel-section">
             <div className="section-heading">
               <h2>Adjustments</h2>
@@ -424,12 +470,15 @@ function App() {
               <span aria-hidden="true">✦</span> Auto Enhance
             </button>
             <label className="strength">
-              Auto strength
-              <select value={strength} disabled={disabled} onChange={event => setStrength(Number(event.currentTarget.value))}>
-                <option value={35}>Subtle</option>
-                <option value={65}>Moderate</option>
-                <option value={100}>Full</option>
+              Enhancement mode
+              <select aria-label="Enhancement mode" value={mode} disabled={disabled} onChange={event => setMode(event.currentTarget.value as EnhancementMode)}>
+                {['Smart Auto', 'Portrait', 'Landscape', 'Low Light', 'Cinematic', 'Natural'].map(option => <option key={option}>{option}</option>)}
               </select>
+            </label>
+            <label className="strength">
+              <span>Auto strength</span><span className="strength-value">{strength}%</span>
+              <input aria-label="Auto strength" aria-valuetext={`${strength}%`} type="range" min="0" max="100" step="1" value={strength} disabled={disabled}
+                onChange={event => setStrength(event.currentTarget.valueAsNumber)} />
             </label>
             <label className="enhance-on-open">
               <input type="checkbox" checked={enhanceOnOpen} disabled={Boolean(busy)}
@@ -465,7 +514,7 @@ function App() {
             </div>
           </div>
           <details className="panel-section">
-            <summary>Presets and instructions</summary>
+            <summary>Presets and editing assistant</summary>
             <div className="presets" role="group" aria-label="Presets">
               {Object.entries(presets).map(([name, values]) => (
                 <button className="secondary" key={name} disabled={disabled} onClick={() => apply(values, name + ' preset applied.')}>{name}</button>
@@ -473,10 +522,20 @@ function App() {
             </div>
             <form onSubmit={applyInstruction}>
               <label htmlFor="instruction">Editing instruction</label>
-              <input id="instruction" value={instruction} placeholder="Try “brighter and warmer”"
+              <input id="instruction" value={instruction} placeholder="Lift the shadows and reduce highlights"
                 onChange={event => setInstruction(event.currentTarget.value)} disabled={disabled} required />
               <button className="secondary" disabled={disabled}>Apply instruction</button>
             </form>
+          </details>
+          <details className="panel-section">
+            <summary>Processing pipeline</summary>
+            <ol className="pipeline-list">
+              <li><span>01</span> Decode source image</li><li><span>02</span> Exposure + shadow/highlight masks · {recipe.exposure.toFixed(2)} EV</li>
+              <li><span>03</span> Color balance + contrast · {recipe.warmth.toFixed(2)} temp, {recipe.tint.toFixed(2)} tint</li>
+              <li><span>04</span> Saturation + vibrance · {recipe.saturation.toFixed(2)}, {recipe.vibrance.toFixed(2)}</li>
+              <li><span>05</span> Encode at source dimensions · {photo ? `${photo.width} × ${photo.height}` : '—'}</li>
+            </ol>
+            <p className="analysis-note">Each stage transforms a fresh pixel buffer in order. Preview and export share the same pure adjustment pipeline.</p>
           </details>
           <details className="panel-section">
             <summary>Export settings</summary>

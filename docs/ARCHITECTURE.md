@@ -1,8 +1,36 @@
 # PixelSense architecture
 
-Last updated: 2026-10-20
+Last updated: 2026-11-30
 
-This document describes the current tree: library selection, four global controls, a deterministic prompt interpreter, named presets, automatic enhancement, and the PhotoKit save path. Region masks are specified and not implemented. Physical-device save behavior is still unverified.
+## Active implementation: browser studio
+
+The browser edition is the active course deliverable. It uses React and TypeScript for the local editor, Canvas 2D for image decoding and output, and one immutable eight-value recipe shared by preview and full-resolution export. The original SwiftUI/PhotoKit implementation is retained below; its same-asset save path still requires physical-device acceptance.
+
+| Module | Responsibility |
+| --- | --- |
+| `web/main.tsx` | React workspace, per-photo editor session, edits, history, diagnostics, recipes, and export controls |
+| `web/photo.ts` | JPEG/PNG validation, browser decode, downsampled preview, and full-resolution PNG/JPEG export |
+| `web/adjustments.ts` | Alpha-aware pixel statistics, adaptive recommendations, explanations, limits, and the shared pure renderer |
+| `web/diagnostics.ts` | Luminance histogram and clipped-pixel overlay |
+| `web/smart-tools.ts` | Built-in recipes and deterministic instruction parsing |
+| `web/recipes.ts` | Versioned recipe decode/encode and browser-local preset validation |
+| `web/history.ts` | Immutable per-session recipe history and undo/redo |
+
+`analyzePixels` uses a weighted 256-bin luminance histogram, average/median, 10th and 90th percentiles, luma clipping, saturation, muted-pixel red/blue and green/magenta cast estimates, and sampled horizontal luminance gradient. Alpha weights measurements; fully transparent pixels are skipped. The gradient is only edge energy, not a focus metric.
+
+`recommendAdjustment` estimates a representative tone from average and median, calculates bounded exposure using a highlight-tapered curve, and derives smooth shadow/highlight, contrast, temperature, tint, and vibrance corrections from that image's measurements. Each adaptive mode changes correction priorities after measurement. Smart Auto is used on import; the selected mode is used for manual Auto Enhance. Reapplying computes a fresh recipe from the original sample. `scaleRecipe` clamps strength to 0…1.
+
+`adjustPixels` returns a new RGBA buffer and preserves source alpha. Its processing order is exposure, smooth luminance-weighted shadows/highlights, temperature/tint, contrast, saturation, and vibrance. Preview and export call this same function; export applies it in strips to avoid a second full-image pixel buffer. Diagnostic clipping colors are applied to the preview copy only.
+
+Recipe JSON version 2 stores the original four adjustments plus highlights, shadows, vibrance, and tint. Version 1 JSON imports the original four values and supplies neutral defaults for the added controls. Neither format contains image data. Per-photo histories, saved looks, prompts, and export controls all operate on the same recipe shape.
+
+The instruction parser is deterministic and local. It supports the currently exposed tone/color controls, intensity modifiers, multiple joined clauses, reset of individual controls, and rejection of unknown/conflicting requests. “Undo the last edit” is handled by the UI history, not translated into a recipe operation. It does not invoke a language model.
+
+The web UI does not implement brush masks, color-range selection, crop/rotation, sharpening/denoise, batch photo management, or an interactive tone curve. Smooth shadow/highlight weighting in the global renderer is not a user-selectable region mask. The browser export does not preserve EXIF metadata.
+
+## Retained native prototype
+
+The native app has library selection, four global controls, a deterministic prompt interpreter, named presets, automatic enhancement, and a PhotoKit save path. Its save path remains unverified on a physical iPhone.
 
 ## Layers
 

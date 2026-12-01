@@ -2,12 +2,12 @@
 
 This is the shared, human-readable state of the project for Tejas, Yug, and any agents helping them. Read it with `README.md`, `docs/PROJECT_PLAN.md`, and `AGENTS.md` before starting work. Update the current-state summary and append a work-log entry before every handoff.
 
-## Current state — 2026-11-21
+## Current state — 2026-11-30
 
 - **Course demo:** the browser editor is the active deliverable. Use the default branch, `main`. Run `npm ci` and `npm start` from the repository root.
-- **Ownership:** The assisted release session prepared the verified browser release on `main`. Yug and Tejas own the class demo rehearsal and repository review.
-- **Browser behavior:** local JPEG and PNG import with drag and drop, adaptive Auto Enhance, four sliders, five presets, typed instructions, Before/After and split comparison, undo and redo, reset, and full-resolution PNG export.
-- **Verification:** 26 Vitest checks, a clean install, the production build, and three production Chrome runs passed. The studio adds a bundled sample, paste import, Auto Enhance strengths, a live histogram and clipping overlay, zoom and pan, and editing shortcuts.
+- **Ownership:** The browser studio enhancement pass was completed in an assisted session for Yug on `main`; current changes are uncommitted. Yug and Tejas own the class demo rehearsal and repository review.
+- **Browser behavior:** local JPEG and PNG import with drag/drop/paste, six adaptive enhancement modes with a 0–100% strength range, eight global tone/color controls, measured diagnostics and explanations, a local rules-based editing assistant, eight built-in presets, Before/After and split comparison, undo/redo, reset, recipe import/export, and full-resolution PNG/JPEG export. Preview and export share the same renderer.
+- **Verification:** `npm ci` completed from the lockfile and reported zero vulnerabilities. `npm test` passes 30 tests, `npm run build` passes, and the production Chrome workflow passed twice after these changes. Manual Chrome review loaded the bundled 1600 × 800 sample, applied Smart Auto and Low Light, changed shadow/highlight values with an instruction, undid the instruction, downloaded PNG, and reported no console errors or warnings.
 - **Native prototype:** the Swift app remains available. Tejas owns any future iPhone save/reopen/revert verification. The browser demo has no dependency on that device check.
 
 ## Working agreement
@@ -207,6 +207,15 @@ Keep this document factual. A completed acceptance check needs a reproducible re
 - **Decisions:** Presets store only adjustment numbers in browser-local storage. Recipe JSON transfers settings without image data. Imported and reapplied settings use the existing undo history.
 - **Verification:** 26 unit tests, the production build, and the Chrome workflow passed. The browser suite checked preset persistence after reload, reuse on a different photo, download and import, undo, and rejection of invalid JSON. The native prototype requires its separate device test.
 - **Next action and owner:** Yug and Tejas can try sharing a recipe during the classroom demo. Tejas owns the separate native PhotoKit acceptance pass.
+
+### 2026-11-30 — Adaptive editing studio improvements
+
+- **Who / branch / commit:** Assisted session for Yug / `main` / uncommitted changes.
+- **Work and files:** Expanded `web/adjustments.ts` with eight bounded controls, alpha-weighted histogram/percentile analysis, clipped-pixel and cast estimates, smooth shadow/highlight masks, adaptive Smart Auto/Portrait/Landscape/Low Light/Cinematic/Natural recommendations, measured explanations, and a shared immutable pixel transform. `web/main.tsx` and `web/style.css` add an adaptive mode picker, continuous strength slider, before/after analysis, eight sliders, clearer assistant results, and a pipeline inspector. `web/smart-tools.ts` broadens presets and deterministic instructions. `web/recipes.ts` writes version 2 recipes and imports version 1 with neutral defaults for added controls. Updated the Chrome suite, unit tests, README, architecture, and plan to describe actual behavior and explicit limitations.
+- **Decisions and assumptions:** Photo processing remains local. Modes are adjustment strategies based on image statistics and do not claim subject recognition. Tonal shadow/highlight weighting is not exposed as a region-selection mask. Canvas JPEG/PNG export preserves dimensions but omits EXIF metadata. Native PhotoKit code is untouched.
+- **Verification and result:** `npm ci` completed and reported zero vulnerabilities; `npm test` passed 30 tests; `npm run build` passed; `CHROME_PATH='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' npm run test:browser` passed twice consecutively, including upload, invalid input, image-specific Auto Enhance, all eight controls, comparison, history, recipes, presets, image dimensions/pixels, PNG/JPEG export, and narrow layout. Manual in-browser review confirmed the bundled sample, and the browser console showed no error or warning entries. `git diff --check` will be run on the final diff before commit.
+- **Blockers or risks:** Crop/rotation, user-selected local masks, batch library/export, sharpening/denoise, and tone curve remain out of scope for this pass. Physical iPhone PhotoKit save/reopen/revert remains owned by Tejas. Changes are uncommitted.
+- **Exact next action and owner:** Yug reviews the final diff, commits and pushes the browser pass to the existing remote, then rehearses the sample workflow with classroom photos. Tejas continues the separate device acceptance checklist if the native prototype is presented.
 
 ## Template for the next entry
 

@@ -35,6 +35,7 @@ async function checkEditor(browser, url) {
     canvas.evaluate((c) => [
       ...c.getContext('2d').getImageData(40, 20, 1, 1).data,
     ]);
+  const imagePixels = () => canvas.evaluate((c) => [...c.getContext('2d').getImageData(0, 0, c.width, c.height).data]);
   const upload = page.getByLabel('Open photo file');
   assert(await page.getByLabel('Enhance on open').isChecked());
   const coolFixture = await page.evaluate(() => {
@@ -56,17 +57,17 @@ async function checkEditor(browser, url) {
     buffer: Buffer.from(coolFixture, 'base64'),
   });
   await page.getByRole('heading', { name: 'dim-cool.png' }).waitFor();
-  assert(Number(await slider('Warmth').inputValue()) > 0);
+  assert(Number(await slider('Temperature').inputValue()) > 0);
   const correctedCool = await pixel();
   assert(
     correctedCool[1] > 90 && Math.abs(correctedCool[2] - correctedCool[0]) < 19,
   );
   assert.match(
-    await page.getByRole('status').textContent(),
+    await page.locator('.edit-feedback').textContent(),
     /lifted exposure, warmed cool tones/,
   );
   assert.match(
-    await page.getByRole('status').textContent(),
+    await page.locator('.edit-feedback').textContent(),
     /Sample brightness: \d+% → \d+%/,
   );
   await button('Before').click();
@@ -84,10 +85,11 @@ async function checkEditor(browser, url) {
   await page.getByRole('heading', { name: 'Alpine Lake.jpg' }).waitFor();
   assert.equal(await slider('Exposure').inputValue(), '0');
   const strength = page.getByLabel('Auto strength');
-  await strength.selectOption('35');
+  await strength.press('Home');
+  for (let step = 0; step < 7; step += 1) await strength.press('ArrowRight');
   await button('Auto Enhance').click();
   const subtle = Math.abs(Number(await slider('Exposure').inputValue()));
-  await strength.selectOption('100');
+  await strength.press('End');
   await button('Auto Enhance').click();
   const full = Math.abs(Number(await slider('Exposure').inputValue()));
   assert(full > subtle && subtle > 0, 'sample responds to both strengths');
@@ -207,13 +209,13 @@ async function checkEditor(browser, url) {
   assert.deepEqual(await pixel(), original);
   await button('After').click();
   assert.deepEqual(await pixel(), enhanced);
-  for (const name of ['Exposure', 'Contrast', 'Saturation', 'Warmth']) {
-    const previous = await pixel();
+  for (const name of ['Exposure', 'Contrast', 'Highlights', 'Shadows', 'Saturation', 'Vibrance', 'Temperature', 'Tint']) {
+    const previous = await imagePixels();
     await slider(name).press('Home');
-    assert.notDeepEqual(await pixel(), previous, name);
+    assert.notDeepEqual(await imagePixels(), previous, name);
     await button('Undo').click();
   }
-  await page.getByText('Presets and instructions', { exact: true }).click();
+  await page.getByText('Presets and editing assistant', { exact: true }).click();
   await button('Portrait').click();
   await page
     .getByLabel('Editing instruction')
@@ -350,7 +352,7 @@ async function checkEditor(browser, url) {
     await upload.setInputFiles({ name: 'reference.jpg', mimeType: 'image/jpeg', buffer: photo });
     await page.getByRole('heading', { name: 'reference.jpg' }).waitFor();
     await button('Auto Enhance').click();
-    const status = await page.getByRole('status').textContent();
+    const status = await page.locator('.edit-feedback').textContent();
     assert.match(status, /lifted exposure/);
     assert.match(status, /Sample brightness: \d+% → \d+%/);
     console.log(status);
@@ -390,7 +392,7 @@ async function checkEditor(browser, url) {
   assert.equal(await exposure.inputValue(), savedExposure);
   await button('Reset all').click();
   await page.getByLabel('Open recipe file').setInputFiles(recipeLocation);
-  await page.getByRole('status').getByText('Recipe applied to this photo.').waitFor();
+  await page.getByText('Recipe applied to this photo.').waitFor();
   assert.equal(await exposure.inputValue(), savedExposure);
   await button('Undo').click();
   assert.equal(await exposure.inputValue(), '0');

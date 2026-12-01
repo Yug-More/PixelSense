@@ -1,14 +1,16 @@
 # PixelSense project plan
 
-Last updated 2026-11-21
+Last updated 2026-11-30
 
 ## Final project — browser edition
 
-The final CS 152 demo runs locally in a browser using React, TypeScript, Vite, and Canvas. It retains local color and tone editing, automatic enhancement, manual controls, presets, typed adjustments, comparison, and reset. Downloading a separate full-resolution PNG replaces direct Apple Photos editing for the browser edition. The original iPhone plan and implementation are preserved below for reference.
+The final CS 152 demo runs locally in a browser using React, TypeScript, Vite, and Canvas. The browser release includes local JPEG/PNG editing, image-adaptive auto correction, eight global controls, six adaptive modes, diagnostics, deterministic instructions, presets, comparison, history, and PNG/JPEG export. Downloading a separate full-resolution image replaces direct Apple Photos editing for the browser edition. The original iPhone plan and implementation are preserved below for reference.
 
-Acceptance requires JPEG and PNG import with clear invalid-file handling, automatic enhancement on open with an opt-out, adaptive analysis with different results for dark and well-exposed images, bounded warm and cool cast correction, shared slider and Auto Enhance rendering, reversible preview edits, dimension-preserving PNG and JPEG export with adjustable JPEG quality, drag-and-drop import, reversible edit history, a movable split comparison, preview zoom and pan, and diagnostic overlays excluded from export, browser-local named presets, and portable adjustment recipes. A fresh install, unit tests, a production build, and the checked-in browser upload-to-download suite verify the local production demo.
+Core acceptance includes JPEG and PNG import with invalid-file handling, automatic enhancement on open with an opt-out, image-specific recommendations, shared manual/automatic rendering, reversible preview edits, dimension-preserving PNG/JPEG export, drag/drop/paste, history, split comparison, zoom/pan, preview-only diagnostic overlays, local saved looks, portable recipes, and browser verification. The implementation now also includes measured diagnostics, adaptive modes, eight controls, and assistant explanations. New recipe version 2 imports version 1 settings with neutral defaults.
 
-## Status — 2026-10-20
+**Current browser status (2026-11-30):** Core global editing workflow is implemented and verified with eight controls and six adaptive modes. Remaining product scope includes interactive tonal curve, crop/rotation, user-selectable local masks, batch photo library/export, sharpening and noise reduction. The web UI does not claim these are available. The original native project's PhotoKit save-back still has a separate physical iPhone acceptance requirement.
+
+## Historical native milestone snapshot — 2026-10-20
 
 | Milestone | In the repository | Acceptance |
 | --- | --- | --- |

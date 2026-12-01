@@ -94,6 +94,23 @@ describe('image analysis', () => {
   it('reduces unusually high saturation', () => {
     expect(recommendAdjustment(new Uint8ClampedArray([220, 20, 10, 255])).saturation).toBeLessThan(0);
   });
+
+  it('measures clipping and dynamic range from visible pixels', () => {
+    const stats = analyzePixels(grayscale(0, 24, 90, 180, 255))!;
+    expect(stats.dynamicRange).toBeGreaterThan(0.8);
+    expect(stats.shadowClipping).toBeCloseTo(0.2);
+    expect(stats.highlightClipping).toBeCloseTo(0.2);
+  });
+
+  it('tailors enhancement modes to the image and keeps grayscale natural', () => {
+    const sample = new Uint8ClampedArray([35, 48, 62, 255, 55, 64, 70, 255, 80, 88, 96, 255]);
+    const smart = recommendAdjustment(sample);
+    const landscape = recommendAdjustment(sample, 'Landscape');
+    const portrait = recommendAdjustment(sample, 'Portrait');
+    expect(landscape).not.toEqual(smart);
+    expect(portrait).not.toEqual(landscape);
+    expect(recommendAdjustment(grayscale(60, 100, 140)).vibrance).toBe(0);
+  });
 });
 
 describe('shared adjustment pipeline', () => {
@@ -109,13 +126,23 @@ describe('shared adjustment pipeline', () => {
     const contrast = adjustPixels(source, { ...neutral, contrast: 0.3 });
     const saturation = adjustPixels(source, { ...neutral, saturation: -1 });
     const warmth = adjustPixels(source, { ...neutral, warmth: 0.5 });
+    const shadows = adjustPixels(source, { ...neutral, shadows: 0.5 });
     expect(exposure[0]).toBeGreaterThan(110);
     expect(contrast[2]).toBeLessThan(60);
     expect(saturation[0]).toBe(saturation[2]);
     expect(warmth[0]).toBeGreaterThan(110);
     expect(warmth[2]).toBeLessThan(60);
-    expect([exposure, contrast, saturation, warmth].map(result => result[3])).toEqual([128, 128, 128, 128]);
+    expect(shadows[0]).toBeGreaterThan(110);
+    expect([exposure, contrast, saturation, warmth, shadows].map(result => result[3])).toEqual([128, 128, 128, 128, 128]);
     expect([...source]).toEqual([110, 80, 60, 128]);
+  });
+
+  it('uses highlight adjustments in the expected direction', () => {
+    const source = grayscale(210, 240);
+    const pulled = adjustPixels(source, { ...neutral, highlights: -0.5 });
+    const raised = adjustPixels(source, { ...neutral, highlights: 0.5 });
+    expect(pulled[0]).toBeLessThan(source[0]);
+    expect(raised[0]).toBeGreaterThan(source[0]);
   });
 
   it('clamps slider changes and leaves other adjustments intact', () => {
@@ -129,6 +156,10 @@ describe('shared adjustment pipeline', () => {
     });
     expect(interpretInstruction('brighter and darker', neutral)).toBeNull();
     expect(interpretInstruction('brighter and remove the background', neutral)).toBeNull();
+    expect(interpretInstruction('brighten the shadows and reduce the highlights', neutral)).toMatchObject({ shadows: 0.5, highlights: -0.5 });
+    expect(interpretInstruction('increase contrast slightly, then reduce saturation a bit', { ...neutral, exposure: 0.4 })).toMatchObject({ exposure: 0.4, contrast: 0.13, saturation: -0.25 });
+    expect(interpretInstruction('reset the exposure', { ...neutral, exposure: 1 })).toMatchObject({ exposure: 0 });
+    expect(interpretInstruction('make this photo look like a watercolor painting', neutral)).toBeNull();
   });
 });
 

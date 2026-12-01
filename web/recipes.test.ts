@@ -10,8 +10,13 @@ it('round trips adjustments without placing image data in the recipe', () => {
 
 it('rejects malformed JSON, unknown versions, and out-of-range values', () => {
   expect(() => decodeRecipe('{')).toThrow('valid');
-  expect(() => decodeRecipe(encodeRecipe(neutral).replace('"version": 1', '"version": 2'))).toThrow('unsupported');
+  expect(() => decodeRecipe(encodeRecipe(neutral).replace('"version": 2', '"version": 3'))).toThrow('unsupported');
   expect(() => decodeRecipe(encodeRecipe({ ...neutral, exposure: 9 }))).toThrow('invalid');
+});
+
+it('imports version 1 recipes with neutral defaults for new controls', () => {
+  const v1 = JSON.stringify({ format: 'pixelsense-recipe', version: 1, adjustments: { exposure: 0.5, contrast: 0, saturation: 0, warmth: -0.2 } });
+  expect(decodeRecipe(v1)).toEqual({ ...neutral, exposure: 0.5, warmth: -0.2 });
 });
 
 it('retains valid local presets alongside corrupted entries', () => {

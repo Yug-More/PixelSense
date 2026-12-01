@@ -1,8 +1,6 @@
 # PixelSense
 
-PixelSense is a browser-based photo editor for quick, reversible lighting and color adjustments. Open a photo to get an automatic first pass, refine it with familiar controls, compare it with the original, then export a full-resolution image.
-
-Photos stay in your browser. PixelSense does not upload them to a server.
+PixelSense is a local-first photo editing studio built for the CS 152 Programming Paradigms project at San José State University. It analyzes a photo, suggests conservative tone and color corrections, and lets you refine and export a full-resolution copy. Images are processed in the browser and are not uploaded.
 
 ## Run locally
 
@@ -15,83 +13,88 @@ npm ci
 npm start
 ```
 
-Open [http://127.0.0.1:5173](http://127.0.0.1:5173). Keep the terminal open while using the app. To stop the local server, press Ctrl+C.
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173). Keep the terminal open while using the app; press Ctrl+C to stop it. `npm run dev` starts Vite with hot reload. `npm run build` creates a production build, and `npm run preview` serves that build.
 
-For source development with hot reload, run `npm run dev`. To build and serve the production files separately, run `npm run build` followed by `npm run preview`.
+## Editing workflow
 
-## Edit a photo
+1. Open, drop, or paste a JPEG or PNG, or use **Try sample**. New photos receive Smart Auto by default; **Enhance on open** can be turned off.
+2. Choose an enhancement mode and strength, then apply Auto Enhance again at any time. Recommendations use the current photo’s own sampled pixels.
+3. Refine exposure, contrast, highlights, shadows, saturation, vibrance, temperature, and tint. Use Before, After, or Split to compare against the untouched source.
+4. Apply a built-in look or describe supported tone and color changes in the local editing assistant. Every accepted edit is undoable.
+5. Export a full-resolution PNG or quality-adjustable JPEG. The export uses the same adjustment recipe as the preview. PNG retains transparency.
 
-1. Open, drop, or paste a JPEG or PNG. Select **Try sample** to use the included alpine lake photo.
-2. **Enhance on open** automatically analyzes each new photo. Turn it off if you want to start with neutral adjustments.
-3. Choose **Subtle**, **Moderate**, or **Full** and select **Auto Enhance** to apply a fresh recommendation. The status message lists the changes and shows the estimated brightness shift.
-4. Adjust exposure, contrast, saturation, and warmth. Use the named presets or enter a supported instruction, such as “Make this photo brighter and warmer.”
-5. Compare **Before**, **After**, or **Split**. Zoom to inspect details, drag to pan, and check the histogram. **Clipping** marks near-black pixels in blue and near-white pixels in red.
-6. Use **Undo** or **Redo** to revisit edits. Save a named look in this browser, or download and import a recipe JSON file to reuse the settings on another device.
-7. Select **Download PNG** or **Download JPEG**. PNG retains transparency. JPEG offers an adjustable quality setting.
-
-Keyboard shortcuts are **Cmd/Ctrl+Z** to undo, **Cmd/Ctrl+Shift+Z** to redo, and **B** to switch between Before and After when focus is outside a form field.
-
-PixelSense accepts JPEG and PNG files. Convert HEIC, HEIF, WebP, or AVIF files to JPEG or PNG before opening them.
+PixelSense also includes a luminance histogram, optional clipping overlay, measured before/after diagnostics, zoom and pan, per-photo reset controls, a five-stage pipeline inspector, undo/redo, browser-local saved looks, and portable JSON recipes. Recipe version 2 stores eight adjustment values; version 1 recipes with the original four values still import with the added controls set to neutral.
 
 ## Automatic enhancement
 
-Auto Enhance samples the original photo at up to 128 pixels on its longest side. It measures luminance, tonal range, and saturation. It uses the median and average brightness to estimate a representative midtone, lifts dark images while tapering the lift near white, and slightly lowers exposure for very bright photos.
+Auto Enhance is a deterministic set of image-processing rules, not machine learning. It samples a downscaled copy of the original photo and measures average and median luminance, 10th/90th luminance percentiles, dynamic range, clipping, saturation, and muted-pixel color cast. Transparent pixels are ignored. It estimates a midtone from the median and mean, then chooses bounded exposure, shadow, highlight, contrast, temperature, tint, and vibrance corrections. The strength control scales the recommendation from 0% to 100%.
 
-After adjusting exposure, PixelSense checks muted midtones for warm or cool color casts. It then considers a restrained contrast and saturation correction. The recommendation replaces the current slider values and is scaled by the chosen strength. Reapplying the same strength to the same original photo produces the same recipe.
+The available adaptive modes are **Smart Auto**, **Portrait**, **Landscape**, **Low Light**, **Cinematic**, and **Natural**. Each starts from the image measurements and adjusts its correction priorities; none identifies faces, sky, foreground, or scene semantics. The status message describes the selected corrections and reports measured brightness and dynamic-range changes. Reapplying a mode replaces the recipe based on the original image rather than stacking on top of the last result.
 
-Auto Enhance is a deterministic image-processing rule set, not machine learning. It can improve existing detail, but it cannot recover detail that is completely black, blown out, or out of focus. Compare with Before and tune the sliders when a photo has intentional lighting or color grading.
+No rule can restore detail that was clipped in the source or recover focus. Color-cast detection uses muted pixels as a heuristic, so intentional color grading can resemble an unwanted cast. Use Before/After and reduce the strength when needed.
 
-## Settings and saved looks
+## Natural-language editing
 
-Named presets are stored locally in the current browser, up to 20 presets. They remain available after reload in that browser. Download a recipe JSON file to back up or transfer adjustment values. A recipe contains the four adjustment values and format version, not the photo itself.
+The editing assistant runs entirely in the browser using a deterministic phrase parser. Examples include:
 
-The editing history is session-only and holds up to 50 undo steps. Opening another photo starts a fresh history.
+- `Make this photo brighter and warmer`
+- `Brighten the shadows and reduce the highlights`
+- `Increase contrast slightly, reduce saturation a bit`
+- `Remove the yellow tint`
+- `Reset exposure` or `Undo the last edit`
 
-## Technology and project structure
+Supported commands are limited to the exposed tone and color controls. Unknown or conflicting requests are rejected with a prompt instead of being guessed. It is a rules-based assistant, not a language model.
 
-PixelSense uses React, TypeScript, Vite, and the browser Canvas 2D API.
+## How image rendering works
 
-- `web/adjustments.ts` contains image analysis, automatic recommendations, and pure pixel transformations.
-- `web/photo.ts` handles photo decoding, preview rendering, and PNG/JPEG export.
-- `web/diagnostics.ts` calculates histogram and clipping information.
-- `web/history.ts` provides immutable undo and redo state.
-- `web/recipes.ts` validates portable edit recipes and saved presets.
-- `web/main.tsx` connects the editing interface to those functions.
+The original image and the adjustment recipe stay separate while editing. The browser renders a reduced preview for interactive work and applies the same ordered pixel pipeline to full-resolution export:
 
-The project demonstrates pure functions, function composition, higher-order functions, immutable state updates, and separation between image processing and the user interface.
+1. Exposure gain with a highlight-preserving taper.
+2. Smooth luminance-weighted shadow and highlight adjustments.
+3. Temperature and tint balance.
+4. Contrast, saturation, and vibrance.
+5. PNG or JPEG encoding at the source dimensions.
 
-## Tests
+The preview and export do not include the clipping warning colors. Exported images omit source EXIF metadata and are subject to browser canvas memory limits. Supported inputs are JPEG and PNG; convert HEIC, HEIF, WebP, or AVIF first.
 
-Run the unit tests and production build:
+## Architecture
+
+- `web/main.tsx` — React workspace, editing state, controls, history, saved looks, and export actions.
+- `web/adjustments.ts` — analysis, adaptive recommendations, explanations, adjustment limits, and the pure shared pixel pipeline.
+- `web/photo.ts` — local JPEG/PNG validation, decoding, preview pixels, and full-resolution export.
+- `web/diagnostics.ts` — histogram and clipping calculations and preview overlay.
+- `web/smart-tools.ts` — built-in recipes and deterministic natural-language instructions.
+- `web/history.ts` — immutable undo/redo history with coalesced slider gestures.
+- `web/recipes.ts` — versioned recipe validation and browser-local saved looks.
+- `web/assets/alpine-lake.jpg` — bundled classroom demo photo.
+
+The renderer composes independent transformations over an immutable recipe and pixel buffer. Analysis and recommendation functions are pure; Canvas, file selection, local storage, and downloads stay at the browser boundary. Typed-array loops keep the per-pixel path explicit and avoid intermediate arrays for each stage.
+
+## Checks
 
 ```bash
 npm test
 npm run build
 ```
 
-The browser workflow also checks imports, Auto Enhance, editing controls, presets and recipe transfer, diagnostics, and exported image formats:
+The production browser suite exercises import, invalid-file handling, adaptive enhancement, all eight manual controls, comparison, history, recipes, presets, PNG/JPEG export, image dimensions and pixels, and the narrow layout:
 
 ```bash
-npx playwright-core install chromium
 npm run test:browser
 ```
 
-To use an installed Chrome instead of installing Chromium, set `CHROME_PATH` to the Chrome executable when running `npm run test:browser`.
+It uses `playwright-core` with Chromium. Install the bundled browser once with `npx playwright-core install chromium`, or set `CHROME_PATH` to an installed Chrome executable.
 
-## Known limitations
+## Scope and limitations
 
-- Editing applies globally to the full image. There are no crop, layer, or local retouch tools.
-- JPEG and PNG are the supported input formats.
-- Large photos depend on browser canvas and memory limits.
-- JPEG output is lossy. PNG preserves transparency.
-- PNG and JPEG exports omit the source image’s EXIF metadata.
-- Named presets stay in the current browser. Transfer them with recipe JSON.
-- The original iPhone prototype remains in `PixelSense/`, `PixelSenseTests/`, and `PixelSense.xcodeproj`. Its Photos save path still needs physical iPhone acceptance.
+- The web editor applies adjustments to the whole image. Luminance-weighted shadows and highlights are smooth tonal masks; there is no brush, region-selection UI, semantic segmentation, crop, rotation, batch library, or tone-curve editor.
+- The edge-detail diagnostic is a simple sampled horizontal luminance-gradient estimate. It is not a focus score and PixelSense does not currently sharpen or denoise.
+- Photos remain local to the browser session. Saved looks use browser storage; recipe JSON transfers settings only and contains no image.
+- Very large photos depend on the browser’s available canvas memory. JPEG is lossy; PNG preserves alpha. Both export formats omit EXIF metadata.
+- The original SwiftUI and PhotoKit prototype remains in `PixelSense/`, `PixelSenseTests/`, and `PixelSense.xcodeproj`. The browser edition is the active final-project deliverable; the iPhone Photos save-back flow still needs physical-device acceptance.
 
 ## Course project
 
-CS 152 · Programming Paradigms · San José State University
+CS 152 · Programming Paradigms · San José State University · Yug More and Tejas · Fall 2026 · Dr. Saptarshi Sengupta
 
-Yug More and Tejas · Fall 2026 · Dr. Saptarshi Sengupta
-
-See the [project plan](docs/PROJECT_PLAN.md), [iOS architecture](docs/ARCHITECTURE.md), and [team handoff](docs/HANDOFF.md).
+See [the project plan](docs/PROJECT_PLAN.md), [architecture notes](docs/ARCHITECTURE.md), and [team handoff](docs/HANDOFF.md).
